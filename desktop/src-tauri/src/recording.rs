@@ -4273,7 +4273,7 @@ async fn countdown_ticks(
     seconds: u32,
     interval: Duration,
     cancel: &mut oneshot::Receiver<()>,
-    mut emit_tick: impl FnMut(u32) -> bool,
+    mut emit_tick: impl FnMut(u32) -> bool + Send,
 ) -> bool {
     for n in (1..=seconds).rev() {
         if !matches!(
@@ -4286,7 +4286,9 @@ async fn countdown_ticks(
             return false;
         }
         tokio::select! {
-            _ = cancel => return false,
+            // `select!` consumes its branch expressions. Reborrow the
+            // receiver each iteration so the next tick can check it again.
+            _ = &mut *cancel => return false,
             _ = tokio::time::sleep(interval) => {}
         }
     }
